@@ -29,8 +29,29 @@ You need an API id and hash from [my.telegram.org](https://my.telegram.org), and
 
 ## Use
 
+The bot calls and answers one user, given by the numeric id, because a username can pass to somebody else. Set
+`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`, then save this as `user_id.py` and run `python user_id.py @username`. It
+prints the id, and lets the session file, `bot.session`, find the user by it:
+
 ```python
 import asyncio
+import os
+import sys
+
+from telethon import TelegramClient
+
+async def main():
+    async with TelegramClient("bot", int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]) as client:
+        print((await client.get_entity(sys.argv[1])).id)
+
+asyncio.run(main())
+```
+
+Set `TELEGRAM_USER_ID` to that id. This rings the user, in the same directory:
+
+```python
+import asyncio
+import os
 
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineWorker
@@ -41,10 +62,10 @@ from telethon import TelegramClient
 from pipecat_telegram import TelegramCallTransport, TelegramLine
 
 async def main():
-    async with TelegramClient("bot", API_ID, "API_HASH") as client:     # asks for the login on the first run
-        user = await client.get_entity("@username")
+    # Asks for the login on the first run.
+    async with TelegramClient("bot", int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]) as client:
         calls = PyTgCalls(client)
-        line = TelegramLine(calls, allowed_user_id=user.id)     # before calls.start()
+        line = TelegramLine(calls, allowed_user_id=int(os.environ["TELEGRAM_USER_ID"]))     # before calls.start()
         await calls.start()
 
         transport = TelegramCallTransport(line, ring=True)      # one transport is one call
@@ -66,12 +87,15 @@ asyncio.run(main())
 To answer instead, `await line.wait_for_call()` and run a pipeline with `TelegramCallTransport(line, ring=False)`.
 
 - The call starts with the pipeline and ends with it. To let the bot hang up, push an `EndWorkerFrame` downstream: what
-  was queued before it is played first. `await transport.hang_up()` ends the call at once.
+  was queued before it is played first. `await transport.hang_up()` ends the call at once, and returns when Telegram
+  has been told.
 - Events: `on_client_connected(transport, user_id)`, `on_client_disconnected(transport, user_id)` and
-  `on_call_failed(transport, reason)`. The pipeline goes on after the last two, so cancel its worker there.
-- One line is one user and one call at a time. Calls from anybody else are ignored.
-- `params` takes Pipecat's `TransportParams` (filters, mixer, volume). Input is resampled to the rate of the pipeline;
-  output is 48 kHz mono.
+  `on_call_failed(transport, reason)`, also when we hang up before the user has answered. The pipeline goes on after
+  the last two, so cancel its worker there.
+- What the bot says before `on_client_connected` is dropped: greet the user in that event.
+- One line is one user and one call at a time. Calls from anybody else are ignored. A transport cannot be used twice.
+- `params` takes `TelegramParams`: Pipecat's `TransportParams` (filters, mixer, volume) with defaults for a call. Input
+  is resampled to the rate of the pipeline; output is always 48 kHz mono, to one destination.
 - A call ends after 20 minutes (`max_call_secs`), and when the connection has been lost for 5 seconds.
 
 ## Example
@@ -82,7 +106,9 @@ that lets the model hang up.
 
 ```sh
 git clone https://github.com/de-don/pipecat-telegram && cd pipecat-telegram
-export TELEGRAM_API_ID=... TELEGRAM_API_HASH=... TELEGRAM_USER=@username OPENAI_API_KEY=...
+export TELEGRAM_API_ID=... TELEGRAM_API_HASH=... OPENAI_API_KEY=...
+uv run --extra example examples/bot.py id @username
+export TELEGRAM_USER_ID=...                      # what it has printed
 uv run --extra example examples/bot.py call      # or: serve
 ```
 
