@@ -1,6 +1,6 @@
 [project]
 name = "pipecat-telegram"
-version = "0.1.2"
+version = "0.1.3"
 description = "Telegram private calls as a Pipecat transport"
 readme = "README.md"
 license = "MIT"
@@ -10,9 +10,14 @@ requires-python = ">=3.11,<3.14"
 keywords = ["pipecat", "telegram", "voice", "calls", "transport"]
 classifiers = [
     "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Communications :: Telephony",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -26,6 +31,7 @@ example = ["pipecat-ai[openai]"]
 
 [project.urls]
 Repository = "https://github.com/de-don/pipecat-telegram"
+Issues = "https://github.com/de-don/pipecat-telegram/issues"
 Changelog = "https://github.com/de-don/pipecat-telegram/blob/main/CHANGELOG.md"
 
 [dependency-groups]
@@ -42,7 +48,13 @@ include = ["/src", "/tests", "/examples", "/CHANGELOG.md"]
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B"]
+select = ["E", "F", "W", "I", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"{examples,tests}/*" = ["D"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

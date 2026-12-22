@@ -1,53 +1,49 @@
 # pipecat-telegram
 
-Telegram private calls as a [Pipecat](https://github.com/pipecat-ai/pipecat) transport: your voice bot rings a person
-on Telegram, or answers when they call. The bot's side is a normal Telegram user account, because the Bot API has no
-calls. Audio goes through [py-tgcalls](https://github.com/pytgcalls/pytgcalls), login and signaling through
+[![PyPI](https://img.shields.io/pypi/v/pipecat-telegram)](https://pypi.org/project/pipecat-telegram/)
+[![Python](https://img.shields.io/pypi/pyversions/pipecat-telegram)](https://pypi.org/project/pipecat-telegram/)
+[![CI](https://github.com/de-don/pipecat-telegram/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/de-don/pipecat-telegram/actions/workflows/ci.yml)
+
+**Talk to your [Pipecat](https://github.com/pipecat-ai/pipecat) bot in a Telegram call.** The bot rings a person, or
+answers when they call; they need nothing but Telegram.
+
+![A Telegram call goes through pipecat-telegram into a Pipecat pipeline and back](https://raw.githubusercontent.com/de-don/pipecat-telegram/main/assets/diagram.svg)
+
+The bot's side is a normal Telegram user account, because the Bot API has no calls. Audio goes through
+[py-tgcalls](https://github.com/pytgcalls/pytgcalls), login and signaling through
 [Telethon](https://github.com/LonamiWebs/Telethon).
 
-> **Alpha.** Tested on macOS with Apple Silicon: simulated calls, and short real Telegram calls (ringing, a
-> conversation, hanging up). Linux and long calls are untested.
+## Compatibility
 
-**Tested with Pipecat v1.19.0**, Python 3.11 to 3.13, py-tgcalls 3.0.1, Telethon 1.46.0.
+**Tested with Pipecat v1.19.0**, py-tgcalls 3.0.1 and Telethon 1.46.0, on Python 3.11 to 3.13.
+
+This is an alpha. Short real calls were tested on macOS with Apple Silicon. On Linux only the offline tests run, in CI;
+long calls are untested.
 
 ## Before you use it
 
-- **Telegram may limit or ban accounts used for automation**, especially new ones. Do not use an account you cannot
-  afford to lose, and call only people who expect it.
-- **Echo.** The transport does not cancel echo; it relies on the caller's Telegram app. One speakerphone attempt on an
-  iPhone did not make the bot hear itself. If it does on your device, use a headset or the earpiece.
-- The Telegram session file gives full access to the account. Keep it private, and do not use one session in two
-  processes at once.
+- **Telegram may limit or ban accounts used for automation**, especially new ones. Use an account you can afford to
+  lose, and call only people who expect it.
+- **The session file gives full access to the account.** Keep it private, and use it in one process at a time.
+- **Echo is not cancelled here**, only by the user's Telegram app. If the bot hears itself on a speakerphone, use a
+  headset or the earpiece.
 
-## Install
+## Installation
 
 ```sh
 uv add pipecat-telegram        # or: pip install pipecat-telegram
 ```
 
-You need an API id and hash from [my.telegram.org](https://my.telegram.org), and a second Telegram account for the bot.
+You also need:
 
-## Use
+- a second Telegram account, for the bot
+- an API id and hash for it, from [my.telegram.org](https://my.telegram.org)
+- the numeric id of the user to talk to: `python bot.py id @username`, with the [example](#run-the-example), prints it
 
-The bot calls and answers one user, given by the numeric id, because a username can pass to somebody else. Set
-`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`, then save this as `user_id.py` and run `python user_id.py @username`. It
-prints the id, and lets the session file, `bot.session`, find the user by it:
+## Usage
 
-```python
-import asyncio
-import os
-import sys
-
-from telethon import TelegramClient
-
-async def main():
-    async with TelegramClient("bot", int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]) as client:
-        print((await client.get_entity(sys.argv[1])).id)
-
-asyncio.run(main())
-```
-
-Set `TELEGRAM_USER_ID` to that id. This rings the user, in the same directory:
+This rings the user. The first run asks for the login of the bot's account and keeps it in `bot.session`. Run it in the
+directory where you ran the `id` command: the session finds the user by that lookup.
 
 ```python
 import asyncio
@@ -61,15 +57,15 @@ from telethon import TelegramClient
 
 from pipecat_telegram import TelegramCallTransport, TelegramLine
 
+
 async def main():
-    # Asks for the login on the first run.
     async with TelegramClient("bot", int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"]) as client:
         calls = PyTgCalls(client)
-        line = TelegramLine(calls, allowed_user_id=int(os.environ["TELEGRAM_USER_ID"]))     # before calls.start()
+        line = TelegramLine(calls, allowed_user_id=int(os.environ["TELEGRAM_USER_ID"]))  # before calls.start()
         await calls.start()
 
-        transport = TelegramCallTransport(line, ring=True)      # one transport is one call
-        # Put your STT, LLM and TTS between the two.
+        transport = TelegramCallTransport(line, ring=True)  # one transport is one call
+        # Put your STT, LLM and TTS between the two. As it is, the call is silent.
         worker = PipelineWorker(Pipeline([transport.input(), transport.output()]))
 
         @transport.event_handler("on_client_disconnected")
@@ -81,56 +77,50 @@ async def main():
         await runner.add_workers(worker)
         await runner.run()
 
+
 asyncio.run(main())
 ```
 
 To answer instead, `await line.wait_for_call()` and run a pipeline with `TelegramCallTransport(line, ring=False)`.
 
-- The call starts with the pipeline and ends with it. To let the bot hang up, push an `EndWorkerFrame` downstream: what
-  was queued before it is played first. `await transport.hang_up()` ends the call at once, and returns when Telegram
-  has been told.
-- Events: `on_client_connected(transport, user_id)`, `on_client_disconnected(transport, user_id)` and
-  `on_call_failed(transport, reason)`, also when we hang up before the user has answered. The pipeline goes on after
-  the last two, so cancel its worker there.
-- What the bot says before `on_client_connected` is dropped: greet the user in that event.
-- One line is one user and one call at a time. Calls from anybody else are ignored. A transport cannot be used twice.
-- `params` takes `TelegramParams`: Pipecat's `TransportParams` (filters, mixer, volume) with defaults for a call. Input
-  is resampled to the rate of the pipeline; output is always 48 kHz mono, to one destination.
-- A call ends after 20 minutes (`max_call_secs`), and when the connection has been lost for 5 seconds.
+| Event | When |
+| --- | --- |
+| `on_client_connected(transport, user_id)` | The call is established. Greet the user here: earlier speech is dropped. |
+| `on_client_disconnected(transport, user_id)` | An established call ended. Cancel the worker here. |
+| `on_call_failed(transport, reason)` | Not answered, declined, busy, or we hung up first. Cancel the worker here. |
 
-## Example
+- **Hanging up**: push an `EndWorkerFrame` downstream, and what was queued before it is played first.
+  `await transport.hang_up()` ends the call at once. The end of the pipeline ends the call, too.
+- **Limits**: a call ends after 20 minutes (`max_call_secs`), or when the connection has been lost for 5 seconds.
+- **One user, one call at a time**: calls from anybody else are ignored. A transport cannot be used twice.
+- **Audio**: `params` takes `TelegramParams`, Pipecat's `TransportParams` with the defaults of a call. Input is
+  resampled to the rate of the pipeline; output is 48 kHz mono, with at most 40 ms buffered.
+- **Errors**: unexpected ones also reach the pipeline as an `ErrorFrame`.
 
-[examples/bot.py](https://github.com/de-don/pipecat-telegram/blob/main/examples/bot.py) is a whole voice bot in about 100
-lines: Pipecat's default turn detection, OpenAI for speech recognition, the LLM and speech, interruptions, and a tool
-that lets the model hang up.
+## Run the example
+
+[examples/bot.py](https://github.com/de-don/pipecat-telegram/blob/main/examples/bot.py) is a whole voice bot in one
+file: OpenAI for speech recognition, the LLM and speech, interruptions, and a tool that lets the model hang up.
 
 ```sh
 git clone https://github.com/de-don/pipecat-telegram && cd pipecat-telegram
-export TELEGRAM_API_ID=... TELEGRAM_API_HASH=... OPENAI_API_KEY=...
+export TELEGRAM_API_ID=... TELEGRAM_API_HASH=... OPENAI_API_KEY=...   # or put them in .env
 uv run --extra example examples/bot.py id @username
-export TELEGRAM_USER_ID=...                      # what it has printed
-uv run --extra example examples/bot.py call      # or: serve
+export TELEGRAM_USER_ID=...                                           # what it has printed
+uv run --extra example examples/bot.py call                           # or: serve, to answer
 ```
-
-## Latency
-
-From the last sound of the caller to the first sound of the bot: **median 2.75 s, from 2.19 to 4.49 s**, in 3 simulated
-calls of 5 turns each, and about 2.2 to 3.7 s in one real call of 5 turns. Both used the prototype of this package on an
-M1 Max with faster-whisper `small` on the CPU, an agent behind an OpenAI-compatible API and ElevenLabs, not the example
-above, which was slower in a short real call with OpenAI for everything.
-Most of it is speech recognition (0.8 s), the LLM (median 1.04 s to the first text) and speech synthesis (0.2 s to the
-first audio), so expect other numbers with other services. The transport itself buffers at most 40 ms of output.
 
 ## Development
 
 ```sh
-uv sync --extra example
 uv run --extra example pytest       # offline, no accounts or keys needed
 uv run --extra example ruff check .
 ```
 
+Changes are in the [changelog](https://github.com/de-don/pipecat-telegram/blob/main/CHANGELOG.md).
+
 ## License
 
-[MIT](https://github.com/de-don/pipecat-telegram/blob/main/LICENSE). The call handling comes from
-[tg-voice-agent](https://github.com/de-don/tg-voice-agent), by the same author. This is a community integration,
-maintained by its author and not affiliated with Telegram or with the Pipecat team.
+[MIT](https://github.com/de-don/pipecat-telegram/blob/main/LICENSE). A community integration, built and maintained by
+[Denis Dontsov](https://github.com/de-don), who is not affiliated with Telegram or the Pipecat team. The call handling
+comes from [tg-voice-agent](https://github.com/de-don/tg-voice-agent), by the same author.

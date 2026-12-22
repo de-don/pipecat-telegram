@@ -215,14 +215,14 @@ def test_example(monkeypatch):
         async with asyncio.timeout(30):
             calls, line, transport, events = setup()
             calls.error = TimedOutAnswer()
-            await bot.talk(transport)
+            await bot.run_bot(transport)
             assert events == [("on_call_failed", "not answered")]
             calls.error = None
             for _ in range(2):
                 calls.sent.clear()
                 await line._on_incoming(None, update())
                 await line.wait_for_call()
-                talking = asyncio.create_task(bot.talk(TelegramCallTransport(line, ring=False)))
+                talking = asyncio.create_task(bot.run_bot(TelegramCallTransport(line, ring=False)))
                 await until(lambda: calls.sent)
                 await line._on_left(None, update())
                 await talking

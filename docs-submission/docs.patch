@@ -1,0 +1,24 @@
+diff --git a/api-reference/server/services/supported-services.mdx b/api-reference/server/services/supported-services.mdx
+index 3fbf1f2..8bde655 100644
+--- a/api-reference/server/services/supported-services.mdx
++++ b/api-reference/server/services/supported-services.mdx
+@@ -405,6 +405,7 @@ Transports exchange audio and video streams between the user and bot.
+ | [SIP](/api-reference/server/services/transport/sip)                             | `uv add "pipecat-ai[sip]"`                    | Pipecat    |
+ | [SmallWebRTC](/api-reference/server/services/transport/small-webrtc)            | `uv add "pipecat-ai[webrtc]"`                 | Pipecat    |
+ | [Tavus](/api-reference/server/services/transport/tavus)                         | `uv add "pipecat-ai[tavus]"`                  | Pipecat    |
++| [Telegram](/api-reference/server/services/transport/telegram)                   | `uv add pipecat-telegram`                     | Community  |
+ | [Vonage Video Connector](/api-reference/server/services/transport/vonage)       | `uv add "pipecat-ai[vonage-video-connector]"` | Pipecat    |
+ | [WebSocket](/api-reference/server/services/transport/websocket-server)          | `uv add "pipecat-ai[websocket]"`              | Pipecat    |
+ | [WhatsApp](/api-reference/server/services/transport/whatsapp)                   | `uv add "pipecat-ai[webrtc]"`                 | Pipecat    |
+diff --git a/docs.json b/docs.json
+index 5e61b93..cdb220f 100644
+--- a/docs.json
++++ b/docs.json
+@@ -410,6 +410,7 @@
+                       "api-reference/server/services/transport/sip",
+                       "api-reference/server/services/transport/small-webrtc",
+                       "api-reference/server/services/transport/tavus",
++                      "api-reference/server/services/transport/telegram",
+                       "api-reference/server/services/transport/vonage",
+                       "api-reference/server/services/transport/websocket-server",
+                       "api-reference/server/services/transport/whatsapp",

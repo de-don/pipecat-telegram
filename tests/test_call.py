@@ -21,6 +21,17 @@ def no_pipeline(monkeypatch):
     monkeypatch.setattr("pipecat_telegram.transport._Input.push_frame", push_frame)
 
 
+@pytest.fixture
+def pushed_errors(monkeypatch):
+    pushed = []
+
+    async def push_error(_, message, **kwargs):
+        pushed.append(message)
+
+    monkeypatch.setattr("pipecat_telegram.transport._Input.push_error", push_error)
+    return pushed
+
+
 def run(coroutine):
     asyncio.run(coroutine)
 
@@ -88,13 +99,15 @@ def test_answer():
     (TimedOutAnswer(), "not answered"), (CallDeclined(USER), "declined"), (CallBusy(USER), "busy"),
     (CallDiscarded(USER), "hung up"), (RuntimeError("x"), "RuntimeError('x')"),
 ])
-def test_no_call(error, reason):
+def test_no_call(error, reason, pushed_errors):
     async def scenario():
         calls, line, transport, events = setup()
         calls.error = error
         await transport._start()
         await until(lambda: events)
         assert events == [("on_call_failed", reason)] and line._call is None
+        # An unexpected error is an ErrorFrame, too; a call that was not answered is not an error.
+        assert pushed_errors == (["the call failed: RuntimeError('x')"] if type(error) is RuntimeError else [])
     run(scenario())
 
 
@@ -142,7 +155,7 @@ def test_interruption_clears_the_buffer_and_the_waiting_write():
 
 
 @pytest.mark.parametrize("why", ["lost", "limit"])
-def test_the_call_does_not_stay_open(why, monkeypatch):
+def test_the_call_does_not_stay_open(why, monkeypatch, pushed_errors):
     async def scenario():
         monkeypatch.setattr("pipecat_telegram.transport.LINE_LOST_SECS", 0.05)
         calls, _, transport, events = setup(max_call_secs=0.05 if why == "limit" else 60)
@@ -150,6 +163,7 @@ def test_the_call_does_not_stay_open(why, monkeypatch):
         await transport._start()
         await until(lambda: len(events) == 2)
         assert events[1][0] == "on_client_disconnected"
+        assert len(pushed_errors) == (why == "lost")
         await until(lambda: calls.log[-1] == ("leave", USER))
     run(scenario())
 

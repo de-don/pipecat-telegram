@@ -3,6 +3,18 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0 a minor version may contain
 breaking changes; they are marked **Breaking**.
 
+## [0.1.3] - 2026-12-22
+
+### Added
+
+- An unexpected error while calling, and a lost connection, are also pushed into the pipeline as an `ErrorFrame`, as
+  Pipecat's community integration guide asks. "Not answered", "declined", "busy" and the like are not errors.
+- The example reads a `.env` file, and ends the call when a service becomes unusable, for example with a wrong API key.
+
+### Changed
+
+- The README is shorter and has a diagram; the docstrings follow Pipecat's conventions.
+
 ## [0.1.2] - 2026-12-22
 
 ### Fixed
@@ -46,6 +58,7 @@ breaking changes; they are marked **Breaking**.
   transport. Only one allowed user is called and answered.
 - `examples/bot.py`: a voice bot with OpenAI speech recognition, LLM and speech.
 
+[0.1.3]: https://github.com/de-don/pipecat-telegram/releases/tag/v0.1.3
 [0.1.2]: https://github.com/de-don/pipecat-telegram/releases/tag/v0.1.2
 [0.1.1]: https://github.com/de-don/pipecat-telegram/releases/tag/v0.1.1
 [0.1.0]: https://github.com/de-don/pipecat-telegram/releases/tag/v0.1.0

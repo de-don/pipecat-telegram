@@ -1,4 +1,9 @@
-"""A Pipecat transport for Telegram private calls made from a user account."""
+"""Telegram private call transport implementation for Pipecat.
+
+``TelegramLine`` is the line to one Telegram user and outlives the calls; ``TelegramCallTransport`` is one call on it.
+Audio goes through py-tgcalls, on a Telethon client that is logged in to a user account.
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -28,6 +33,7 @@ from pipecat.processors.frame_processor import FrameDirection
 from pipecat.transports.base_input import BaseInputTransport
 from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
+from pipecat.utils.errors import ErrorCategory
 from pydantic import Field
 from pytgcalls import PyTgCalls, filters
 from pytgcalls.exceptions import CallBusy, CallDeclined, CallDiscarded, NotInCallError, TimedOutAnswer
@@ -117,7 +123,10 @@ class TelegramLine:
         calls.on_update(filters.chat_update(status.INCOMING_CALL))(self._on_incoming)
 
     async def wait_for_call(self) -> None:
-        """Wait until the allowed user calls. Answer by running a ``TelegramCallTransport`` with ``ring=False``."""
+        """Wait until the allowed user calls.
+
+        Answer by running a pipeline with a ``TelegramCallTransport`` that has ``ring=False``.
+        """
         await self._incoming.wait()
 
     async def _on_audio(self, _, update) -> None:
@@ -227,6 +236,16 @@ class TelegramCallTransport(BaseTransport):
     - on_call_failed(transport, reason): not answered, declined, busy, we hung up first...
 
     The pipeline does not stop by itself when the call ends or fails: cancel its worker in the last two.
+
+    Unexpected errors (not "declined", "busy" and the like) are also pushed upstream as an ``ErrorFrame``.
+
+    Examples:
+        Ring the user and connect the call to a pipeline::
+
+            line = TelegramLine(calls, allowed_user_id=user_id)
+            await calls.start()
+            transport = TelegramCallTransport(line, ring=True)
+            pipeline = Pipeline([transport.input(), stt, user_aggregator, llm, tts, transport.output()])
     """
 
     def __init__(self, line: TelegramLine, *, ring: bool, params: TransportParams | None = None,
@@ -262,15 +281,30 @@ class TelegramCallTransport(BaseTransport):
             self._register_event_handler(event)
 
     def input(self) -> BaseInputTransport:
-        """Get the processor that brings the user's audio into the pipeline."""
+        """Get the processor that brings the user's audio into the pipeline.
+
+        Returns:
+            The input transport, the first processor of the pipeline.
+        """
         return self._input
 
     def output(self) -> BaseOutputTransport:
-        """Get the processor that plays the pipeline's audio to the user."""
+        """Get the processor that plays the pipeline's audio to the user.
+
+        Returns:
+            The output transport.
+        """
         return self._output
 
     def get_client_id(self, client: Any) -> str:
-        """Get the id of a client: of the Telegram user, as passed to the events."""
+        """Get the id of a client.
+
+        Args:
+            client: The client as passed to the events: the numeric id of the Telegram user.
+
+        Returns:
+            The id as a string.
+        """
         return str(client)
 
     async def hang_up(self, reason: str = "we hung up") -> None:
@@ -295,7 +329,10 @@ class TelegramCallTransport(BaseTransport):
         try:
             await self._line._connect(self)
         except Exception as exc:
-            self._close(str(exc) if isinstance(exc, _CallFailed) else FAILURES.get(type(exc), repr(exc)))
+            reason = str(exc) if isinstance(exc, _CallFailed) else FAILURES.get(type(exc))
+            if not reason and self._state is _State.CONNECTING:
+                await self._push_error("the call failed", exc)
+            self._close(reason or repr(exc))
         if self._state is not _State.CONNECTING:
             return
         self._state = _State.CONNECTED
@@ -303,6 +340,9 @@ class TelegramCallTransport(BaseTransport):
         self._pacing = self._input.create_task(self._pace())
         await self._call_event_handler("on_client_connected", self._line._user_id)
         await self._input.push_frame(ClientConnectedFrame())
+
+    async def _push_error(self, what: str, exc: Exception) -> None:
+        await self._input.push_error(f"{what}: {exc!r}", exception=exc, category=ErrorCategory.UNKNOWN)
 
     def _close(self, reason: str) -> asyncio.Task:
         """The only way to OVER. The task is not Pipecat's: it has to finish without the pipeline, too."""
@@ -337,7 +377,7 @@ class TelegramCallTransport(BaseTransport):
                 accepted = time.monotonic()
             except Exception as exc:
                 if time.monotonic() - accepted > LINE_LOST_SECS:     # py-tgcalls does not report a lost connection
-                    logger.warning(f"send_frame failed: {exc!r}")
+                    await self._push_error("the connection was lost", exc)
                     self._close("connection lost")
             now = time.monotonic()
             if now > limit:
