@@ -6,7 +6,7 @@ calls. Audio goes through [py-tgcalls](https://github.com/pytgcalls/pytgcalls), 
 [Telethon](https://github.com/LonamiWebs/Telethon).
 
 > **Alpha.** Tested on macOS with Apple Silicon: simulated calls, and short real Telegram calls (ringing, a
-> conversation, hanging up). Linux, long calls and speakerphone echo are untested.
+> conversation, hanging up). Linux and long calls are untested.
 
 **Tested with Pipecat v1.19.0**, Python 3.11 to 3.13, py-tgcalls 3.0.1, Telethon 1.46.0.
 
@@ -14,8 +14,8 @@ calls. Audio goes through [py-tgcalls](https://github.com/pytgcalls/pytgcalls), 
 
 - **Telegram may limit or ban accounts used for automation**, especially new ones. Do not use an account you cannot
   afford to lose, and call only people who expect it.
-- **Echo.** The transport does not cancel echo; it relies on the caller's Telegram app. On speakerphone the bot may hear
-  itself and interrupt its own answer. Use a headset or the earpiece.
+- **Echo.** The transport does not cancel echo; it relies on the caller's Telegram app. One speakerphone attempt on an
+  iPhone did not make the bot hear itself. If it does on your device, use a headset or the earpiece.
 - The Telegram session file gives full access to the account. Keep it private, and do not use one session in two
   processes at once.
 
