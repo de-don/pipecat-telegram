@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import contextlib
+import gc
 import time
+import weakref
 from enum import Enum
 from itertools import compress
 from typing import Any, Literal
@@ -75,6 +78,17 @@ class _CallFailed(Exception):
     """The call was not established; the message says why."""
 
 
+def _release_ntgcalls(ref) -> None:
+    """Destroy the native ntgcalls object before the interpreter exits.
+
+    The callbacks that ``PyTgCalls.start()`` registers keep it alive until the C++ static destructors run, and
+    ntgcalls aborts there (SIGABRT, exit code 134). Dropping it while Python is still up avoids that.
+    """
+    if calls := ref():
+        calls._binding = None
+        gc.collect()
+
+
 class TelegramLine:
     """The line to one Telegram user: one call at a time, calls from anybody else are ignored.
 
@@ -88,6 +102,7 @@ class TelegramLine:
             calls: The py-tgcalls client of the user account that makes and takes the calls.
             allowed_user_id: The numeric id of the only user to call and to answer.
         """
+        atexit.register(_release_ntgcalls, weakref.ref(calls))
         self._calls = calls
         self._user_id = allowed_user_id
         self._incoming = asyncio.Event()         # the user is calling and nobody has answered yet
